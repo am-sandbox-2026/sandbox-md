@@ -1,0 +1,49 @@
+# A "CÂMERA DE SEGURANÇA".
+# Todo dia tira um retrato do que aconteceu (PRs mesclados e quem aprovou, execuções de CI,
+# regras de proteção ativas, versões publicadas) e guarda no cofre do Google Cloud Storage,
+# onde nada pode ser apagado. Pega 2 dias de cada vez, com sobreposição, para não deixar buracos.
+name: Retrato diário de evidências
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # 06:17 UTC = 03:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  id-token: write
+
+jobs:
+  retrato:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Coletar retrato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/evidencias.py diario \
+            --repo "$GITHUB_REPOSITORY" --dias 2 --saida "retrato/$(date -u +%Y-%m-%d)"
+
+      - name: Guardar no GitHub (90 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrato-${{ github.run_id }}
+          path: retrato/
+          retention-days: 90
+
+      - name: Entrar no Google Cloud
+        if: vars.GCS_BUCKET_EVIDENCIAS != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Copiar para o cofre
+        if: vars.GCS_BUCKET_EVIDENCIAS != ''
+        env:
+          BUCKET: ${{ vars.GCS_BUCKET_EVIDENCIAS }}
+        run: |
+          gcloud storage cp --recursive retrato "gs://$BUCKET/$GITHUB_REPOSITORY/diario/$(date -u +%Y%m%dT%H%M%SZ)/"

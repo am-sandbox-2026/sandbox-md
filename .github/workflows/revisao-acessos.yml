@@ -1,0 +1,37 @@
+# O "CRACHÁ" sem SSO.
+# A cada trimestre abre uma issue com a lista de todo mundo que tem acesso, quem não usa
+# verificação em duas etapas e quem está em cada time. Um responsável confere, marca,
+# remove quem não deveria ter acesso e fecha a issue — que fica como registro da revisão.
+#
+# Precisa do segredo TOKEN_REVISAO_ACESSOS (token de um dono da organização com permissão
+# de leitura de membros). Veja o LEIA-ME.
+name: Revisão trimestral de acessos
+
+on:
+  schedule:
+    - cron: "0 12 1 1,4,7,10 *"   # dia 1 de jan/abr/jul/out, 09:00 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  revisao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Levantar acessos
+        env:
+          GH_TOKEN: ${{ secrets.TOKEN_REVISAO_ACESSOS }}
+          ORG: ${{ github.repository_owner }}
+        run: python3 .github/scripts/evidencias.py acessos --org "$ORG" --saida revisao-acessos.md
+
+      - name: Abrir issue da revisão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create revisao-de-acessos --color 5319e7 --description "Revisão periódica de acessos" 2>/dev/null || true
+          gh issue create --title "Revisão de acessos — $(date -u +%Y)-T$(( ($(date -u +%-m)-1)/3+1 ))" \
+            --label revisao-de-acessos --body-file revisao-acessos.md

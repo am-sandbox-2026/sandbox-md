@@ -1,0 +1,32 @@
+name: Desligamento / remoção de acesso
+description: Registro da retirada de acessos quando alguém sai da empresa ou muda de função.
+title: "[Desligamento] "
+labels: ["controle-de-acesso"]
+body:
+  - type: input
+    id: pessoa
+    attributes:
+      label: Pessoa (nome e usuário do GitHub)
+    validations:
+      required: true
+
+  - type: input
+    id: data
+    attributes:
+      label: Data de saída / mudança de função
+      placeholder: "AAAA-MM-DD"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: passos
+    attributes:
+      label: Acessos retirados
+      description: Marque cada item conforme for feito. Feche a issue quando terminar.
+      options:
+        - label: Removida da organização no GitHub (ou dos times, se só mudou de função)
+        - label: Removida das variáveis APROVADORES_MUDANCA / APROVADORES_LIBERACAO, se estava nelas
+        - label: Tokens e chaves criados por ela para robôs/integrações foram substituídos
+        - label: Acesso ao Google Cloud / servidores removido
+        - label: Acesso às demais ferramentas (e-mail, gestão de projeto, etc.) removido
+        - label: Senhas compartilhadas que ela conhecia foram trocadas

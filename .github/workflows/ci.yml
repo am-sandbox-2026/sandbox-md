@@ -1,0 +1,43 @@
+# Roda em toda proposta de mudança (pull request).
+# Os dois "jobs" abaixo viram verificações OBRIGATÓRIAS na regra da branch principal:
+#   - testes            → os testes automatizados do projeto passaram
+#   - mudanca-aprovada  → o PR está ligado a uma solicitação de mudança aprovada
+name: CI
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  testes:
+    name: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # >>> SUBSTITUA este passo pelos testes reais do projeto <<<
+      # Exemplos:  npm ci && npm test   |   pip install -r requirements.txt && pytest
+      # - name: Rodar testes
+      #   run: |
+      #     echo "::error::Configure os testes do projeto em .github/workflows/ci.yml (passo 'Rodar testes')."
+      #     exit 1
+
+  mudanca-aprovada:
+    name: mudanca-aprovada
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir solicitação de mudança aprovada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APROVADORES: ${{ vars.APROVADORES_MUDANCA }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/evidencias.py checar-pr --repo "$GITHUB_REPOSITORY" --pr "$PR"

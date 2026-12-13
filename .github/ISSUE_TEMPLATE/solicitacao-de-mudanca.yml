@@ -1,0 +1,81 @@
+name: Solicitação de mudança
+description: Toda alteração no software começa aqui. Só pode ser implementada depois de aprovada.
+title: "[Mudança] "
+labels: ["solicitacao-de-mudanca"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Preencha e aguarde a aprovação. Um aprovador indica a aprovação colocando a etiqueta
+        **mudanca-aprovada** nesta solicitação. Sem ela, o pull request não pode ser mesclado.
+
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo de mudança
+      options:
+        - Correção de defeito
+        - Nova funcionalidade
+        - Melhoria de funcionalidade existente
+        - Segurança / vulnerabilidade
+        - Atualização de componente de terceiros (SOUP)
+        - Apenas documentação / interna
+    validations:
+      required: true
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que precisa mudar?
+    validations:
+      required: true
+
+  - type: textarea
+    id: origem
+    attributes:
+      label: Por quê? Qual a origem?
+      description: Ex. relato de usuário, reclamação, defeito encontrado em teste, requisito novo, alerta de segurança.
+    validations:
+      required: true
+
+  - type: input
+    id: requisitos
+    attributes:
+      label: Requisitos afetados (IDs)
+      placeholder: "REQ-012, REQ-031"
+
+  - type: textarea
+    id: risco
+    attributes:
+      label: Análise de impacto e risco
+      description: |
+        Responda: a mudança pode afetar a segurança do paciente ou o resultado clínico?
+        Cria ou altera algum risco da análise de riscos? Quais partes do sistema são afetadas?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: regulatorio
+    attributes:
+      label: Pode exigir comunicação ou nova petição à Anvisa?
+      description: Ex. nova indicação de uso, nova funcionalidade clínica, mudança significativa.
+      options:
+        - "Não"
+        - "Sim"
+        - "Não sei — avaliar com o responsável regulatório"
+    validations:
+      required: true
+
+  - type: textarea
+    id: verificacao
+    attributes:
+      label: Como vamos verificar que a mudança funcionou?
+      description: Testes automatizados, testes manuais, critérios de aceitação.
+    validations:
+      required: true
+
+  - type: textarea
+    id: soup
+    attributes:
+      label: Componentes de terceiros (SOUP) adicionados, removidos ou atualizados
+      placeholder: "nenhum"

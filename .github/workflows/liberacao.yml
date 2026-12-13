@@ -1,0 +1,134 @@
+# O "PORTEIRO" da produção.
+#
+# Dispara quando alguém cria uma versão (tag no formato v1.2.3). Antes de publicar, confere:
+#   1. a versão saiu da branch principal (que só recebe código revisado);
+#   2. quem criou a versão está na lista APROVADORES_LIBERACAO;
+#   3. toda mudança incluída passou por PR aprovado por outra pessoa;
+#   4. quem libera não é autor de nenhuma mudança incluída (desligável com BLOQUEAR_AUTOLIBERACAO=false).
+# Depois monta o pacote de evidências da versão, anexa ao Release e guarda no cofre (Google Cloud Storage).
+# Só então o job "publicar" roda, no ambiente "producao" — cujas senhas só ficam
+# disponíveis para tags v*.
+name: Liberação para produção
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write        # anexar o pacote ao Release
+  pull-requests: read
+  checks: read
+  deployments: read      # descobrir a última versão publicada em produção
+  id-token: write       # entrar no Google Cloud sem senha guardada (Workload Identity Federation)
+
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+jobs:
+  conferir-e-documentar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: A versão saiu da branch principal?
+        env:
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --no-tags origin "$PRINCIPAL"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$PRINCIPAL"; then
+            echo "::error::A versão $GITHUB_REF_NAME aponta para um commit que não está na branch $PRINCIPAL."
+            exit 1
+          fi
+
+      # A "versão anterior" é a última que de fato FOI PUBLICADA em produção (deploy com sucesso
+      # no ambiente "producao"), e não a última tag criada. Assim, mudanças de uma versão que foi
+      # bloqueada continuam sendo conferidas na versão seguinte.
+      - name: Encontrar a versão anterior e as mudanças incluídas
+        id: anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          liberadas=$(python3 .github/scripts/evidencias.py liberadas --repo "$GITHUB_REPOSITORY" --ambiente producao)
+          ant=""; ant_sha=""
+          while IFS=$'\t' read -r sha ref; do
+            [ -z "$sha" ] && continue
+            [ "$sha" = "$GITHUB_SHA" ] && continue
+            if git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then ant="${ref#refs/tags/}"; ant_sha="$sha"; break; fi
+          done <<< "$liberadas"
+          if [ -z "$ant" ] && git rev-parse -q --verify "refs/tags/base-controle^{commit}" >/dev/null; then
+            ant="base-controle"; ant_sha=$(git rev-parse "refs/tags/base-controle^{commit}")
+          fi
+          echo "tag=$ant" >> "$GITHUB_OUTPUT"
+          if [ -n "$ant_sha" ]; then
+            git rev-list --first-parent "$ant_sha..$GITHUB_SHA" > commits.txt
+          else
+            git rev-list --first-parent "$GITHUB_SHA" > commits.txt
+          fi
+          echo "Versão anterior publicada: ${ant:-nenhuma}. Commits incluídos: $(wc -l < commits.txt)"
+
+      - name: Conferir aprovações e montar pacote de evidências
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APROVADORES: ${{ vars.APROVADORES_LIBERACAO }}
+          BLOQUEAR: ${{ vars.BLOQUEAR_AUTOLIBERACAO || 'true' }}
+          ANTERIOR: ${{ steps.anterior.outputs.tag }}
+        run: |
+          python3 .github/scripts/evidencias.py liberacao \
+            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --sha "$GITHUB_SHA" \
+            --anterior "$ANTERIOR" --commits commits.txt \
+            --liberador "$GITHUB_ACTOR" --saida "evidencias/$GITHUB_REF_NAME"
+
+      # Guarda o pacote mesmo quando a liberação é bloqueada (a tentativa também é evidência)
+      - name: Guardar pacote no GitHub (90 dias)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-${{ github.ref_name }}
+          path: evidencias/
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Anexar pacote ao Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pasta="evidencias/$GITHUB_REF_NAME"
+          zip_="evidencias-$GITHUB_REF_NAME.zip"
+          (cd evidencias && zip -qr "../$zip_" "$GITHUB_REF_NAME")
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Release já criado pela tela. Não funciona se "Release immutability" estiver ligado:
+            # nesse caso libere criando só a tag (veja "Como liberar uma versão" no LEIA-ME).
+            gh release upload "$GITHUB_REF_NAME" "$zip_" --clobber
+          else
+            # Cria o Release já com o pacote (rascunho → anexo → publicação), compatível com releases imutáveis.
+            gh release create "$GITHUB_REF_NAME" "$zip_" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$pasta/relatorio.md"
+          fi
+
+      - name: Entrar no Google Cloud (cofre de evidências)
+        if: always() && vars.GCS_BUCKET_EVIDENCIAS != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Copiar pacote para o cofre (bucket com retenção travada)
+        if: always() && vars.GCS_BUCKET_EVIDENCIAS != ''
+        env:
+          BUCKET: ${{ vars.GCS_BUCKET_EVIDENCIAS }}
+        run: |
+          [ -d "evidencias/$GITHUB_REF_NAME" ] || exit 0
+          gcloud storage cp --recursive "evidencias/$GITHUB_REF_NAME" \
+            "gs://$BUCKET/$GITHUB_REPOSITORY/liberacoes/$(date -u +%Y%m%dT%H%M%SZ)/"
+
+  publicar:
+    needs: conferir-e-documentar
+    runs-on: ubuntu-latest
+    environment: producao     # senhas de produção só existem aqui
+    steps:
+      - uses: actions/checkout@v4
+
+      # >>> SUBSTITUA pelo deploy real (ex.: build + deploy no Cloud Run / GKE) <<<
+      - name: Publicar versão
+        run: echo "Publicando $GITHUB_REF_NAME — substitua este passo pelo deploy real."

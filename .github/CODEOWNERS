@@ -1,0 +1,9 @@
+# Quem precisa revisar cada parte do repositório.
+# Troque SUA-ORG pelo nome da sua organização no GitHub e ajuste os times.
+#
+# A regra mais importante é a da pasta .github: ela contém os robôs de conferência.
+# Assim, ninguém consegue desligar os controles sem a aprovação do time de qualidade.
+
+*                       @am-sandbox-2026/desenvolvimento
+/.github/               @am-sandbox-2026/qualidade
+/docs/regulatorio/      @am-sandbox-2026/qualidade
